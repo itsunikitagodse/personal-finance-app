@@ -1,0 +1,14 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "personal-finance-app"
+resolve_s3 = true
+s3_prefix = "personal-finance-app"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+disable_rollback = true
+image_repositories = []
+parameter_overrides = "CorsOrigin=\"http://localhost:5173\""
+
+[default.global.parameters]
+region = "us-east-1"

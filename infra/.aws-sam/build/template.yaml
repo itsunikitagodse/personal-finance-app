@@ -1,0 +1,192 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: "Personal Finance App \u2013 Serverless Backend using AWS SAM"
+Globals:
+  Function:
+    Timeout: 10
+    Runtime: nodejs18.x
+    Architectures:
+    - x86_64
+Parameters:
+  CorsOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Allowed CORS origin for frontend
+Resources:
+  ExpensesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: personal-finance-expenses
+      AttributeDefinitions:
+      - AttributeName: userId
+        AttributeType: S
+      - AttributeName: sk
+        AttributeType: S
+      KeySchema:
+      - AttributeName: userId
+        KeyType: HASH
+      - AttributeName: sk
+        KeyType: RANGE
+      BillingMode: PAY_PER_REQUEST
+  SettingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: personal-finance-settings
+      AttributeDefinitions:
+      - AttributeName: userId
+        AttributeType: S
+      KeySchema:
+      - AttributeName: userId
+        KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+  BudgetAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: personal-finance-budget-alerts
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: personal-finance-userpool
+      AutoVerifiedAttributes:
+      - email
+      UsernameAttributes:
+      - email
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: personal-finance-client
+      GenerateSecret: false
+      UserPoolId:
+        Ref: UserPool
+      ExplicitAuthFlows:
+      - ALLOW_USER_PASSWORD_AUTH
+      - ALLOW_REFRESH_TOKEN_AUTH
+      - ALLOW_USER_SRP_AUTH
+  ApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: personal-finance-api
+      StageName: Prod
+      Cors:
+        AllowMethods: '''GET,POST,PUT,DELETE,OPTIONS'''
+        AllowHeaders: '''Content-Type,Authorization'''
+        AllowOrigin: '''http://localhost:5173'''
+        MaxAge: '''600'''
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        Authorizers:
+          CognitoAuthorizer:
+            UserPoolArn:
+              Fn::GetAtt:
+              - UserPool
+              - Arn
+            Identity:
+              ReauthorizeEvery: 0
+              Header: Authorization
+  ExpensesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ExpensesFunction
+      Handler: index.handler
+      Environment:
+        Variables:
+          EXPENSES_TABLE:
+            Ref: ExpensesTable
+          SETTINGS_TABLE:
+            Ref: SettingsTable
+          ALERTS_TOPIC_ARN:
+            Ref: BudgetAlertTopic
+          CORS_ORIGIN:
+            Ref: CorsOrigin
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: ExpensesTable
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: SettingsTable
+      - SNSPublishMessagePolicy:
+          TopicName:
+            Fn::GetAtt:
+            - BudgetAlertTopic
+            - TopicName
+      Events:
+        GetExpenses:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: ApiGateway
+            Path: /expenses
+            Method: GET
+        PostExpenses:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: ApiGateway
+            Path: /expenses
+            Method: POST
+        PutExpense:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: ApiGateway
+            Path: /expenses/{sk}
+            Method: PUT
+        DeleteExpense:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: ApiGateway
+            Path: /expenses/{sk}
+            Method: DELETE
+    Metadata:
+      SamResourceId: ExpensesFunction
+  SettingsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: SettingsFunction
+      Handler: index.handler
+      Environment:
+        Variables:
+          SETTINGS_TABLE:
+            Ref: SettingsTable
+          CORS_ORIGIN:
+            Ref: CorsOrigin
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: SettingsTable
+      Events:
+        GetSettings:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: ApiGateway
+            Path: /settings
+            Method: GET
+        PutSettings:
+          Type: Api
+          Properties:
+            RestApiId:
+              Ref: ApiGateway
+            Path: /settings
+            Method: PUT
+    Metadata:
+      SamResourceId: SettingsFunction
+Outputs:
+  ApiUrl:
+    Description: API Gateway base URL
+    Value:
+      Fn::Sub: https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/Prod
+  UserPoolId:
+    Description: Cognito User Pool ID
+    Value:
+      Ref: UserPool
+  UserPoolClientId:
+    Description: Cognito Client ID
+    Value:
+      Ref: UserPoolClient
+  BudgetAlertTopicArn:
+    Description: SNS topic for alerts
+    Value:
+      Ref: BudgetAlertTopic

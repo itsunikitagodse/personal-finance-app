@@ -1,0 +1,5 @@
+*.pem
+*.key
+*.json      # if secrets are in json
+*.env
+node_modules/

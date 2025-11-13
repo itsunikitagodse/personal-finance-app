@@ -1,0 +1,10 @@
+{
+  "name": "reports-function",
+  "version": "1.0.0",
+  "description": "Lambda for expense reports and summaries",
+  "main": "index.js",
+  "license": "MIT",
+  "dependencies": {
+    "aws-sdk": "^2.1474.0"
+  }
+}
